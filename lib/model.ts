@@ -15,7 +15,7 @@
 //       one has a token trading with a positive market cap), fitted on the
 //       snapshot itself (log10 TVL, log age, 7-day growth, category), with
 //       honest 5-fold cross-validated AUC and Brier scores shown on the
-//       board. The signal is weak (AUC about 0.67) and is shown as what it
+//       board. The signal is weak (AUC 0.64) and is shown as what it
 //       is, never overstated.
 //   (3) every verdict is NET OF FEES: net = odds x P25 implied value - farm
 //       cost, with net per hour beside it; a negative net verdicts SKIP.
@@ -1300,7 +1300,7 @@ function fmtAgeShort(days: number | null): string {
  * One row's dossier text: why it ranks where it does, and what could move it.
  * Both are computed from the row's own fitted numbers, never written by hand.
  */
-export function dossierText(row: BoardRow, comps: CompRow[]): { rank_reason: string; risks: string } {
+export function dossierText(row: BoardRow, comps: CompRow[], oddsAuc: number): { rank_reason: string; risks: string } {
   const growth = row.change_7d === null ? 'unreported' : `${row.change_7d >= 0 ? '+' : ''}${row.change_7d}%`;
   const ratios = comps.map((c) => c.mcap_tvl_ratio).sort((a, b) => a - b);
   const medianRatio = ratios.length === 0 ? 0 : ratios[Math.floor(ratios.length / 2)]!;
@@ -1322,15 +1322,15 @@ export function dossierText(row: BoardRow, comps: CompRow[]): { rank_reason: str
     `. The ${cat} factor rests on ${row.model.category_comps} comp${row.model.category_comps === 1 ? '' : 's'}${thin ? ', a thin category, so one new comp moves it' : ''}. ` +
     `Seven-day growth of ${growth}${row.change_7d !== null && row.change_7d < -30 ? ' downgraded the verdict a step' : ' left the verdict unchanged'}. ` +
     `Held-out error is typically x3.4, so read the value as an order of magnitude, not a price. ` +
-    `The odds are a weak signal (5-fold AUC about 0.67), and the net is an expectation over a model value, not a payout promise.`;
+    `The odds are a weak signal (5-fold AUC ${oddsAuc.toFixed(2)}), and the net is an expectation over a model value, not a payout promise.`;
   return { rank_reason: rankReason, risks };
 }
 
 /** A board row's dashboard form, with its farm plan, nearest comps and dossier text. */
-export function radarRow(row: BoardRow, comps: SnapshotProtocol[], bySlugIndex: Map<string, SnapshotProtocol>): RadarRow {
+export function radarRow(row: BoardRow, comps: SnapshotProtocol[], bySlugIndex: Map<string, SnapshotProtocol>, oddsAuc: number): RadarRow {
   const protocol = bySlugIndex.get(row.slug)!;
   const nearest = nearestComps(protocol, comps);
-  const dossier = dossierText(row, nearest);
+  const dossier = dossierText(row, nearest, oddsAuc);
   return {
     rank: row.rank,
     slug: row.slug,
@@ -1423,7 +1423,7 @@ export function buildRadar(snapshot: Snapshot): { board: BoardRow[]; radar: Rada
     total_implied_usd: board.reduce((s, r) => s + r.implied_value_usd, 0),
     median_implied_usd: median(implieds),
     verdict_counts: verdictCounts,
-    rows: board.map((r) => radarRow(r, comps, index)),
+    rows: board.map((r) => radarRow(r, comps, index, oddsValidation.auc)),
     live,
     excluded,
   };
